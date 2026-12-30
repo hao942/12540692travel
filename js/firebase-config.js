@@ -16,15 +16,15 @@ export const FIREBASE_SDK_VERSION = '10.14.1';
 export const TRIPS_COLLECTION = 'travel_trips';
 
 /**
- * 請將您的 Firebase Web App 設定填入以下空範本：
+ * Firebase Web App 前端公開設定（安全邊界由 Firestore Security Rules 與已授權網域控管）
  */
 export const firebaseConfig = {
-  apiKey: '',
-  authDomain: '',
-  projectId: '',
-  storageBucket: '',
-  messagingSenderId: '',
-  appId: '',
+  apiKey: 'AIzaSyBtMDKLe8YaJtC-LPXduiLsJeR9u72LAaI',
+  authDomain: 'project-5884590347146800734.firebaseapp.com',
+  projectId: 'project-5884590347146800734',
+  storageBucket: 'project-5884590347146800734.firebasestorage.app',
+  messagingSenderId: '302583277601',
+  appId: '1:302583277601:web:1b5b4cc180188d1c61db60',
 };
 
 let cachedServices = null;
