@@ -1,0 +1,950 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>旅遊分帳系統｜多人跨國記帳與結算</title>
+  <script>
+    (function () {
+      try {
+        var saved = window.localStorage.getItem('travel_split_theme_v1');
+        var prefersDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+        var theme = saved === 'dark' || saved === 'light' ? saved : (prefersDark ? 'dark' : 'light');
+        document.documentElement.dataset.theme = theme;
+      } catch (e) {
+        document.documentElement.dataset.theme = 'light';
+      }
+    })();
+  </script>
+  <link rel="stylesheet" href="./css/style.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- 頂部導覽列 -->
+    <header class="app-header">
+      <div class="container header-inner">
+        <div class="brand">
+          <div class="brand-logo" aria-hidden="true">✈</div>
+          <div>
+            <h1 class="brand-title">旅遊分帳系統</h1>
+            <p class="brand-subtitle">多人跨國記帳・精準分攤・輕鬆結算</p>
+          </div>
+        </div>
+
+        <div class="header-actions">
+          <div class="trip-switcher-wrap">
+            <label for="headerTripSelect" class="sr-only">切換目前旅程</label>
+            <select id="headerTripSelect" class="select-control header-trip-select" aria-label="切換目前旅程"></select>
+          </div>
+          <button type="button" id="openNewTripBtn" class="btn btn-primary">
+            ＋ 建立旅程
+          </button>
+
+          <!-- 淺色／深色主題切換按鈕（第 5 步） -->
+          <button
+            type="button"
+            id="themeToggleBtn"
+            class="btn btn-secondary btn-theme-toggle"
+            aria-label="切換淺色或深色主題"
+            aria-pressed="false"
+          >
+            🌙 深色模式
+          </button>
+
+          <!-- 模式狀態膠囊：本機模式 / 雲端同步模式（第 4 步） -->
+          <span id="modeStatusPill" class="status-pill is-local" title="資料儲存與同步模式">
+            <span id="modeStatusDot" class="status-dot" aria-hidden="true"></span>
+            <span id="modeStatusText">本機模式</span>
+          </span>
+
+          <!-- Google 登入 / 已登入使用者資訊（第 4 步） -->
+          <div id="authGuestControls" class="auth-controls">
+            <button type="button" id="googleLoginBtn" class="btn btn-google">
+              <svg class="google-icon" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
+                <path fill="#4285F4" d="M23.49 12.27c0-.79-.07-1.55-.2-2.27H12v4.3h6.45a5.51 5.51 0 0 1-2.39 3.62v3h3.87c2.26-2.08 3.56-5.15 3.56-8.65z"/>
+                <path fill="#34A853" d="M12 24c3.24 0 5.96-1.07 7.94-2.91l-3.87-3c-1.07.72-2.45 1.15-4.07 1.15-3.13 0-5.78-2.11-6.73-4.96H1.27v3.1A12 12 0 0 0 12 24z"/>
+                <path fill="#FBBC05" d="M5.27 14.28A7.2 7.2 0 0 1 4.9 12c0-.79.14-1.56.37-2.28v-3.1H1.27A12 12 0 0 0 0 12c0 1.94.46 3.77 1.27 5.38l4-3.1z"/>
+                <path fill="#EA4335" d="M12 4.77c1.76 0 3.34.61 4.59 1.8l3.44-3.44C17.95 1.19 15.24 0 12 0A12 12 0 0 0 1.27 6.62l4 3.1c.95-2.85 3.6-4.95 6.73-4.95z"/>
+              </svg>
+              使用 Google 登入
+            </button>
+          </div>
+
+          <div id="authUserControls" class="user-profile-box hidden">
+            <img id="userAvatarImg" class="user-avatar-img hidden" alt="使用者大頭貼" referrerpolicy="no-referrer" />
+            <div id="userAvatarFallback" class="user-avatar-fallback" aria-hidden="true">U</div>
+            <div class="user-meta">
+              <div id="userDisplayName" class="user-name">使用者</div>
+              <div id="userEmailText" class="user-email">user@example.com</div>
+            </div>
+            <button type="button" id="syncCloudBtn" class="btn btn-secondary btn-sm" title="重新從 Firestore 讀取最新旅程資料">
+              ↻ 同步
+            </button>
+            <button type="button" id="googleLogoutBtn" class="btn btn-secondary btn-sm">
+              登出
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- 主分頁導覽 -->
+      <nav class="main-nav" aria-label="主功能選單">
+        <div class="container nav-tabs" role="tablist">
+          <button type="button" class="nav-tab is-active" data-tab="trip-members" role="tab" aria-selected="true">
+            旅程與成員
+          </button>
+          <button type="button" class="nav-tab" data-tab="expenses" role="tab" aria-selected="false">
+            記帳明細
+          </button>
+          <button type="button" class="nav-tab" data-tab="settlement" role="tab" aria-selected="false">
+            結算總覽
+          </button>
+          <button type="button" class="nav-tab" data-tab="cards-analytics" role="tab" aria-selected="false">
+            信用卡與圖表
+          </button>
+          <button type="button" class="nav-tab" data-tab="tests" role="tab" aria-selected="false">
+            驗收測試
+          </button>
+        </div>
+      </nav>
+
+      <!-- 即時匯率與幣別顯示切換列（第 3 步） -->
+      <div id="fxBar" class="fx-bar hidden">
+        <div class="container fx-bar-inner">
+          <div class="fx-info-group">
+            <span id="fxSourceBadge" class="fx-badge is-live">即時匯率</span>
+            <span id="fxStatusText" class="fx-status-text">正在取得最新匯率...</span>
+          </div>
+
+          <div class="fx-controls-group">
+            <button type="button" id="toggleCurrencyDisplayBtn" class="btn btn-sm btn-fx-toggle">
+              顯示：日圓 (JPY) ⇄ 切至新台幣 (TWD)
+            </button>
+            <button type="button" id="refreshFxBtn" class="btn btn-secondary btn-sm" title="重新從免費匯率 API 抓取最新匯率">
+              ↻ 更新匯率
+            </button>
+            <button type="button" id="toggleManualFxBtn" class="btn btn-secondary btn-sm">
+              手動匯率
+            </button>
+          </div>
+        </div>
+
+        <!-- 離線或手動輸入匯率備援列 -->
+        <div id="manualFxPanel" class="container manual-fx-panel hidden">
+          <form id="manualFxForm" class="manual-fx-form" novalidate>
+            <span id="manualFxNotice" class="manual-fx-notice">自訂換算匯率：</span>
+            <label for="manualFxInput" class="manual-fx-label">
+              1 <span id="manualFxBaseCode">JPY</span> ＝
+            </label>
+            <input
+              type="number"
+              id="manualFxInput"
+              class="text-input manual-fx-input"
+              step="0.0001"
+              min="0.0001"
+              placeholder="例如：0.215"
+              required
+            />
+            <span class="manual-fx-unit">TWD</span>
+            <button type="submit" class="btn btn-primary btn-sm">套用手動匯率</button>
+          </form>
+        </div>
+      </div>
+    </header>
+
+    <!-- 雲端／本機模式提示列（第 4 步） -->
+    <div id="cloudNoticeBar" class="cloud-notice-bar hidden" role="status">
+      <div class="container cloud-notice-inner">
+        <span id="cloudNoticeText" class="cloud-notice-text"></span>
+        <div id="cloudNoticeActions" class="cloud-notice-actions hidden">
+          <button type="button" id="migrateLocalTripsBtn" class="btn btn-primary btn-sm">
+            匯入本機旅程到雲端
+          </button>
+          <button type="button" id="dismissLocalMigrationBtn" class="btn btn-secondary btn-sm">
+            暫不匯入
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- 主內容區 -->
+    <main class="app-main container">
+      <!-- 分頁 1：旅程與成員 -->
+      <section id="panel-trip-members" class="tab-panel is-active" role="tabpanel">
+        <!-- 尚未建立任何旅程時的空狀態 -->
+        <div id="emptyTripState" class="card empty-hero hidden">
+          <div class="empty-hero-icon" aria-hidden="true">🗺️</div>
+          <h2>開始規劃你的第一趟旅程</h2>
+          <p>建立旅程、選擇主要幣別並加入旅伴名單，或直接匯入「日本東京跨年」範例資料快速體驗。</p>
+          <div class="empty-hero-actions">
+            <button type="button" id="emptyCreateTripBtn" class="btn btn-primary btn-lg">
+              ＋ 建立第一趟旅程
+            </button>
+            <button type="button" id="emptyImportSampleBtn" class="btn btn-secondary btn-lg">
+              匯入日本東京跨年範例
+            </button>
+          </div>
+        </div>
+
+        <!-- 有旅程時的主要內容 -->
+        <div id="activeTripWorkspace" class="workspace-stack hidden">
+          <!-- 目前旅程資訊卡片 -->
+          <section class="card trip-summary-card" aria-labelledby="activeTripHeading">
+            <div class="trip-summary-top">
+              <div>
+                <div class="trip-eyebrow">目前旅程</div>
+                <h2 id="activeTripHeading" class="trip-name">—</h2>
+                <div class="trip-meta-row">
+                  <span id="activeTripDates" class="meta-chip">日期：—</span>
+                  <span id="activeTripDays" class="meta-chip">天數：—</span>
+                  <span id="activeTripCurrency" class="meta-chip meta-chip-accent">幣別：—</span>
+                  <span id="activeTripMemberCount" class="meta-chip">成員：0 人</span>
+                  <span id="activeTripExpenseCount" class="meta-chip">支出：0 筆</span>
+                  <span id="activeTripCloudScope" class="meta-chip meta-chip-cloud hidden">雲端共享</span>
+                </div>
+              </div>
+              <div class="trip-summary-actions">
+                <button type="button" id="editCurrentTripBtn" class="btn btn-secondary">
+                  編輯旅程
+                </button>
+                <button type="button" id="deleteCurrentTripBtn" class="btn btn-danger-outline">
+                  刪除旅程
+                </button>
+              </div>
+            </div>
+          </section>
+
+          <!-- 成員管理雙欄區 -->
+          <div class="two-col-grid">
+            <!-- 新增／編輯成員表單 -->
+            <section class="card" aria-labelledby="memberFormHeading">
+              <div class="card-header">
+                <div>
+                  <h3 id="memberFormHeading" class="card-title">新增旅伴成員</h3>
+                  <p class="card-desc">填寫成員姓名；若需後續雲端共享權限，可一併綁定 Google Email。</p>
+                </div>
+              </div>
+
+              <form id="memberForm" class="form-stack" novalidate>
+                <input type="hidden" id="editingMemberId" value="" />
+
+                <div class="form-field">
+                  <label for="memberNameInput" class="form-label">
+                    成員姓名 <span class="required-mark">*</span>
+                  </label>
+                  <input
+                    type="text"
+                    id="memberNameInput"
+                    class="text-input"
+                    placeholder="例如：我自己、Weichi、吉伊"
+                    maxlength="30"
+                    required
+                  />
+                </div>
+
+                <div class="form-field">
+                  <label for="memberEmailInput" class="form-label">
+                    綁定 Email <span class="optional-tag">選填</span>
+                  </label>
+                  <input
+                    type="email"
+                    id="memberEmailInput"
+                    class="text-input"
+                    placeholder="例如：willy117@gmail.com"
+                    maxlength="100"
+                  />
+                  <p class="field-hint">填入旅伴的 Google 帳號 Email，登入雲端同步模式後將自動加入該旅程的共享權限名單（allowedEmails）。</p>
+                </div>
+
+                <div id="memberFormError" class="form-error hidden" role="alert"></div>
+
+                <div class="form-actions">
+                  <button type="submit" id="memberSubmitBtn" class="btn btn-primary">
+                    新增成員
+                  </button>
+                  <button type="button" id="cancelMemberEditBtn" class="btn btn-secondary hidden">
+                    取消編輯
+                  </button>
+                </div>
+              </form>
+            </section>
+
+            <!-- 成員列表 -->
+            <section class="card" aria-labelledby="memberListHeading">
+              <div class="card-header">
+                <div>
+                  <h3 id="memberListHeading" class="card-title">
+                    旅程成員名單 <span id="memberCountBadge" class="count-badge">0</span>
+                  </h3>
+                  <p class="card-desc">分攤尾數將依此成員順序分配，可隨時修改或調整成員資料。</p>
+                </div>
+              </div>
+
+              <div id="memberEmptyState" class="inline-empty hidden">
+                尚未加入任何成員，請在左側新增旅伴（例如：我自己、Weichi、吉伊、兔兔、小八）。
+              </div>
+
+              <ul id="memberList" class="member-list" aria-live="polite"></ul>
+            </section>
+          </div>
+
+          <!-- 所有旅程列表 -->
+          <section class="card" aria-labelledby="allTripsHeading">
+            <div class="card-header card-header-split">
+              <div>
+                <h3 id="allTripsHeading" class="card-title">
+                  我的所有旅程 <span id="tripCountBadge" class="count-badge">0</span>
+                </h3>
+                <p class="card-desc">點擊任一旅程即可切換檢視與管理成員。</p>
+              </div>
+              <button type="button" id="listCreateTripBtn" class="btn btn-secondary btn-sm">
+                ＋ 新增旅程
+              </button>
+            </div>
+            <div id="tripListGrid" class="trip-grid"></div>
+          </section>
+        </div>
+      </section>
+
+      <!-- 分頁 2：記帳明細（含付款方式刷卡試算、搜尋篩選與 CSV 匯出） -->
+      <section id="panel-expenses" class="tab-panel" role="tabpanel">
+        <div id="expensesPrereqEmpty" class="card empty-hero hidden">
+          <div class="empty-hero-icon" aria-hidden="true">🧾</div>
+          <h2 id="expensesPrereqTitle">請先建立旅程並加入成員</h2>
+          <p id="expensesPrereqDesc">開始記帳前，至少需要一趟旅程與 1 位成員，或者可直接匯入標準範例旅程。</p>
+          <div class="empty-hero-actions">
+            <button type="button" id="expensesGoMembersBtn" class="btn btn-primary">
+              前往旅程與成員
+            </button>
+            <button type="button" id="expensesImportSampleBtn" class="btn btn-secondary">
+              匯入日本東京跨年範例
+            </button>
+          </div>
+        </div>
+
+        <div id="expensesWorkspace" class="two-col-grid expenses-grid hidden">
+          <!-- 左側：記一筆／編輯支出表單 -->
+          <section class="card" aria-labelledby="expenseFormHeading">
+            <div class="card-header">
+              <div>
+                <h2 id="expenseFormHeading" class="card-title">記一筆支出</h2>
+                <p id="expenseFormTripDesc" class="card-desc">記錄外幣花費並選擇分攤對象，系統將自動套用精準尾數規則。</p>
+              </div>
+            </div>
+
+            <form id="expenseForm" class="form-stack" novalidate>
+              <input type="hidden" id="editingExpenseId" value="" />
+
+              <div class="form-row-2">
+                <div class="form-field">
+                  <label for="expenseDateInput" class="form-label">
+                    消費日期 <span class="required-mark">*</span>
+                  </label>
+                  <input type="date" id="expenseDateInput" class="text-input" required />
+                </div>
+
+                <div class="form-field">
+                  <label for="expenseCategorySelect" class="form-label">
+                    消費分類 <span class="required-mark">*</span>
+                  </label>
+                  <select id="expenseCategorySelect" class="select-control">
+                    <option value="交通">交通</option>
+                    <option value="餐飲">餐飲</option>
+                    <option value="購物">購物</option>
+                    <option value="門票">門票</option>
+                    <option value="住宿">住宿</option>
+                    <option value="其他">其他</option>
+                  </select>
+                </div>
+              </div>
+
+              <div class="form-field">
+                <label for="expenseTitleInput" class="form-label">
+                  項目名稱 <span class="required-mark">*</span>
+                </label>
+                <input
+                  type="text"
+                  id="expenseTitleInput"
+                  class="text-input"
+                  placeholder="例如：成田特快車票、敘敘院燒肉"
+                  maxlength="60"
+                  required
+                />
+              </div>
+
+              <div class="form-row-2">
+                <div class="form-field">
+                  <label for="expensePayerSelect" class="form-label">
+                    付款人 <span class="required-mark">*</span>
+                  </label>
+                  <select id="expensePayerSelect" class="select-control"></select>
+                </div>
+
+                <div class="form-field">
+                  <label for="expenseAmountInput" class="form-label">
+                    消費金額（<span id="expenseCurrencyLabel">JPY</span>） <span class="required-mark">*</span>
+                  </label>
+                  <input
+                    type="number"
+                    id="expenseAmountInput"
+                    class="text-input"
+                    placeholder="例如：15700"
+                    min="0"
+                    step="1"
+                    inputmode="decimal"
+                    required
+                  />
+                </div>
+              </div>
+
+              <!-- 第 3 步新增：付款方式（現金或已建立信用卡） -->
+              <div class="form-field">
+                <label for="expensePaymentSelect" class="form-label">
+                  付款方式
+                </label>
+                <select id="expensePaymentSelect" class="select-control">
+                  <option value="cash">現金</option>
+                </select>
+                <p id="expensePaymentHint" class="field-hint">
+                  若要試算刷卡海外回饋，請先至「信用卡與圖表」新增信用卡。
+                </p>
+                <div id="expenseCardPreview" class="card-reward-preview hidden"></div>
+              </div>
+
+              <div class="form-field">
+                <div class="label-row-split">
+                  <span class="form-label">
+                    分攤對象 <span class="required-mark">*</span>
+                  </span>
+                  <div class="mini-action-group">
+                    <button type="button" id="selectAllParticipantsBtn" class="btn-link">全選</button>
+                    <span class="mini-divider" aria-hidden="true">|</span>
+                    <button type="button" id="clearParticipantsBtn" class="btn-link">清除</button>
+                  </div>
+                </div>
+                <div id="expenseParticipantsList" class="participant-grid" role="group" aria-label="勾選分攤對象"></div>
+                <div id="expenseSplitPreview" class="split-preview hidden"></div>
+              </div>
+
+              <div id="expenseFormError" class="form-error hidden" role="alert"></div>
+
+              <div class="form-actions">
+                <button type="submit" id="expenseSubmitBtn" class="btn btn-primary">
+                  新增支出
+                </button>
+                <button type="button" id="cancelExpenseEditBtn" class="btn btn-secondary hidden">
+                  取消編輯
+                </button>
+              </div>
+            </form>
+          </section>
+
+          <!-- 右側：支出明細清單（含搜尋、篩選與 CSV 匯出） -->
+          <section class="card" aria-labelledby="expenseListHeading">
+            <div class="card-header card-header-split">
+              <div>
+                <h2 id="expenseListHeading" class="card-title">
+                  支出明細清單 <span id="expenseCountBadge" class="count-badge">0</span>
+                </h2>
+                <p class="card-desc">支援關鍵字搜尋、依付款人或分類篩選，並可匯出含 UTF-8 BOM 的 Excel CSV。</p>
+              </div>
+              <div class="expense-header-tools">
+                <div class="total-pill">
+                  累計：<strong id="expenseListTotal">0 円</strong>
+                </div>
+                <button type="button" id="exportCsvBtn" class="btn btn-secondary btn-sm">
+                  ⬇ 匯出 CSV
+                </button>
+              </div>
+            </div>
+
+            <!-- 第 3 步新增：搜尋與篩選列 -->
+            <div class="filter-bar">
+              <input
+                type="search"
+                id="expenseSearchInput"
+                class="text-input filter-search-input"
+                placeholder="搜尋項目名稱..."
+                aria-label="搜尋項目名稱"
+              />
+              <select id="expenseFilterPayer" class="select-control filter-select" aria-label="依付款人篩選">
+                <option value="">全部付款人</option>
+              </select>
+              <select id="expenseFilterCategory" class="select-control filter-select" aria-label="依消費分類篩選">
+                <option value="">全部分類</option>
+                <option value="交通">交通</option>
+                <option value="餐飲">餐飲</option>
+                <option value="購物">購物</option>
+                <option value="門票">門票</option>
+                <option value="住宿">住宿</option>
+                <option value="其他">其他</option>
+              </select>
+              <button type="button" id="resetExpenseFiltersBtn" class="btn btn-secondary btn-sm hidden">
+                重設篩選
+              </button>
+            </div>
+
+            <div id="expenseFilterSummary" class="filter-summary hidden"></div>
+
+            <div id="expenseEmptyState" class="inline-empty hidden">
+              這趟旅程還沒有支出紀錄，請在左側記下第一筆花費，或到「驗收測試」一鍵匯入範例資料。
+            </div>
+
+            <div id="expenseFilterEmptyState" class="inline-empty hidden">
+              找不到符合篩選條件的支出項目，請調整關鍵字或篩選條件。
+            </div>
+
+            <ul id="expenseList" class="expense-list" aria-live="polite"></ul>
+          </section>
+        </div>
+      </section>
+
+      <!-- 分頁 3：結算總覽 -->
+      <section id="panel-settlement" class="tab-panel" role="tabpanel">
+        <div id="settlementPrereqEmpty" class="card empty-hero hidden">
+          <div class="empty-hero-icon" aria-hidden="true">🧮</div>
+          <h2>尚無可結算的旅程資料</h2>
+          <p>請先建立旅程並新增成員，再記帳查看自動結算結果與最少轉帳清單。</p>
+          <div class="empty-hero-actions">
+            <button type="button" id="settlementGoMembersBtn" class="btn btn-primary">
+              前往旅程與成員
+            </button>
+            <button type="button" id="settlementImportSampleBtn" class="btn btn-secondary">
+              匯入日本東京跨年範例
+            </button>
+          </div>
+        </div>
+
+        <div id="settlementWorkspace" class="workspace-stack hidden">
+          <!-- KPI 摘要卡片 -->
+          <div class="kpi-grid">
+            <div class="card kpi-card">
+              <div class="kpi-label">旅程總花費</div>
+              <div id="kpiTotalSpent" class="kpi-value">0 円</div>
+              <div id="kpiExpenseCount" class="kpi-sub">共 0 筆支出</div>
+            </div>
+            <div class="card kpi-card">
+              <div class="kpi-label">參與成員與人均</div>
+              <div id="kpiAveragePerMember" class="kpi-value">0 円</div>
+              <div id="kpiMemberCount" class="kpi-sub">共 0 位成員</div>
+            </div>
+            <div class="card kpi-card">
+              <div class="kpi-label">最少轉帳筆數</div>
+              <div id="kpiTransferCount" class="kpi-value">0 筆</div>
+              <div id="kpiNetCheck" class="kpi-sub">淨額總和驗算：0 円 ✓</div>
+            </div>
+          </div>
+
+          <!-- 成員統計表 -->
+          <section class="card" aria-labelledby="settlementTableHeading">
+            <div class="card-header">
+              <div>
+                <h2 id="settlementTableHeading" class="card-title">各成員實付、應分攤與淨額明細</h2>
+                <p id="settlementTableDesc" class="card-desc">淨額 = 實付金額 − 應分攤金額；正數為「應收」、負數為「應付」，全體淨額總和恆為 0。</p>
+              </div>
+            </div>
+
+            <div class="table-scroll">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>成員</th>
+                    <th class="num-col">實付金額</th>
+                    <th class="num-col">應分攤金額</th>
+                    <th class="num-col">淨額</th>
+                    <th>狀態</th>
+                  </tr>
+                </thead>
+                <tbody id="settlementTableBody"></tbody>
+                <tfoot id="settlementTableFoot"></tfoot>
+              </table>
+            </div>
+          </section>
+
+          <!-- 最少轉帳清單＋一鍵複製 -->
+          <section class="card" aria-labelledby="transferListHeading">
+            <div class="card-header card-header-split">
+              <div>
+                <h2 id="transferListHeading" class="card-title">建議結算轉帳方案（最少轉帳次數）</h2>
+                <p class="card-desc">採用貪婪配對演算法，將最大應收與最大應付成員優先配對，減少轉帳筆數。</p>
+              </div>
+              <button type="button" id="copySettlementBtn" class="btn btn-primary">
+                📋 一鍵複製結算明細
+              </button>
+            </div>
+
+            <div id="transferEmptyState" class="inline-empty hidden">
+              目前全體成員已結清（或尚未記帳），無需進行任何轉帳。
+            </div>
+
+            <ol id="transferList" class="transfer-list" aria-live="polite"></ol>
+
+            <details class="copy-preview-details">
+              <summary>預覽複製文字內容</summary>
+              <pre id="settlementTextPreview" class="text-preview-box"></pre>
+            </details>
+          </section>
+        </div>
+      </section>
+
+      <!-- 分頁 4：信用卡海外回饋與消費視覺化圖表（第 3 步核心功能） -->
+      <section id="panel-cards-analytics" class="tab-panel" role="tabpanel">
+        <div id="analyticsPrereqEmpty" class="card empty-hero hidden">
+          <div class="empty-hero-icon" aria-hidden="true">💳</div>
+          <h2>請先建立一趟旅程</h2>
+          <p>建立旅程後即可管理多張海外信用卡、比較最佳刷卡回饋，並檢視消費圖表分析。</p>
+          <div class="empty-hero-actions">
+            <button type="button" id="analyticsGoMembersBtn" class="btn btn-primary">
+              前往旅程與成員
+            </button>
+            <button type="button" id="analyticsImportSampleBtn" class="btn btn-secondary">
+              匯入日本東京跨年範例
+            </button>
+          </div>
+        </div>
+
+        <div id="analyticsWorkspace" class="workspace-stack hidden">
+          <!-- 整趟旅程刷卡總回饋 KPI -->
+          <div class="kpi-grid kpi-grid-4">
+            <div class="card kpi-card">
+              <div class="kpi-label">刷卡總金額</div>
+              <div id="cardKpiSpend" class="kpi-value">0 円</div>
+              <div id="cardKpiTxCount" class="kpi-sub">共 0 筆刷卡交易</div>
+            </div>
+            <div class="card kpi-card">
+              <div class="kpi-label">刷卡總回饋</div>
+              <div id="cardKpiReward" class="kpi-value net-positive">0 円</div>
+              <div class="kpi-sub">已套用各卡回饋上限</div>
+            </div>
+            <div class="card kpi-card">
+              <div class="kpi-label">海外交易手續費</div>
+              <div id="cardKpiFee" class="kpi-value net-negative">0 円</div>
+              <div class="kpi-sub">依各卡手續費率計算</div>
+            </div>
+            <div class="card kpi-card">
+              <div class="kpi-label">整趟刷卡總淨回饋</div>
+              <div id="cardKpiNet" class="kpi-value">0 円</div>
+              <div class="kpi-sub">淨回饋 = 回饋 − 手續費</div>
+            </div>
+          </div>
+
+          <!-- 信用卡管理與最佳刷卡推薦 -->
+          <div class="two-col-grid analytics-cards-grid">
+            <!-- 左：新增／編輯信用卡與卡片列表 -->
+            <section class="card" aria-labelledby="cardManagerHeading">
+              <div class="card-header">
+                <div>
+                  <h2 id="cardManagerHeading" class="card-title">信用卡海外回饋管理</h2>
+                  <p class="card-desc">登錄多張海外消費信用卡，記帳選刷卡時自動試算回饋與手續費。</p>
+                </div>
+              </div>
+
+              <form id="cardForm" class="form-stack" novalidate>
+                <input type="hidden" id="editingCardId" value="" />
+
+                <div class="form-field">
+                  <label for="cardNameInput" class="form-label">
+                    信用卡名稱 <span class="required-mark">*</span>
+                  </label>
+                  <input
+                    type="text"
+                    id="cardNameInput"
+                    class="text-input"
+                    placeholder="例如：玉山熊本熊卡、富邦 J 卡"
+                    maxlength="40"
+                    required
+                  />
+                </div>
+
+                <div class="form-row-2">
+                  <div class="form-field">
+                    <label for="cardRewardRateInput" class="form-label">
+                      海外回饋率（%） <span class="required-mark">*</span>
+                    </label>
+                    <input
+                      type="number"
+                      id="cardRewardRateInput"
+                      class="text-input"
+                      placeholder="例如：3.5"
+                      min="0"
+                      max="100"
+                      step="0.1"
+                      required
+                    />
+                  </div>
+
+                  <div class="form-field">
+                    <label for="cardFeeRateInput" class="form-label">
+                      海外手續費（%） <span class="required-mark">*</span>
+                    </label>
+                    <input
+                      type="number"
+                      id="cardFeeRateInput"
+                      class="text-input"
+                      value="1.5"
+                      min="0"
+                      max="100"
+                      step="0.1"
+                      required
+                    />
+                  </div>
+                </div>
+
+                <div class="form-field">
+                  <label for="cardCapInput" class="form-label">
+                    回饋上限（<span id="cardCapCurrencyLabel">JPY</span>） <span class="optional-tag">選填</span>
+                  </label>
+                  <input
+                    type="number"
+                    id="cardCapInput"
+                    class="text-input"
+                    placeholder="留空表示無上限，例如：2000"
+                    min="0"
+                    step="1"
+                  />
+                  <p class="field-hint">若卡片有回饋天花板，超過上限部分會自動截斷（取 min(計算回饋, 上限)）。</p>
+                </div>
+
+                <div id="cardFormError" class="form-error hidden" role="alert"></div>
+
+                <div class="form-actions">
+                  <button type="submit" id="cardSubmitBtn" class="btn btn-primary">
+                    新增信用卡
+                  </button>
+                  <button type="button" id="cancelCardEditBtn" class="btn btn-secondary hidden">
+                    取消編輯
+                  </button>
+                </div>
+              </form>
+
+              <div class="subsection-divider"></div>
+
+              <div class="card-header">
+                <h3 class="card-title">
+                  已登錄卡片 <span id="cardCountBadge" class="count-badge">0</span>
+                </h3>
+              </div>
+
+              <div id="cardEmptyState" class="inline-empty hidden">
+                尚未新增信用卡，請在上方新增 1～3 張常用海外卡以便記帳與比較。
+              </div>
+
+              <ul id="cardList" class="card-list" aria-live="polite"></ul>
+            </section>
+
+            <!-- 右：刷卡試算比較與最佳推薦 -->
+            <section class="card" aria-labelledby="cardCompareHeading">
+              <div class="card-header">
+                <div>
+                  <h2 id="cardCompareHeading" class="card-title">刷卡試算比較與最佳推薦</h2>
+                  <p class="card-desc">輸入預計消費金額，橫向比較所有已登錄卡片的預估淨回饋，自動標示最划算的一張。</p>
+                </div>
+              </div>
+
+              <div class="compare-input-row">
+                <div class="form-field compare-amount-field">
+                  <label for="compareAmountInput" class="form-label">
+                    預計消費金額（<span id="compareCurrencyLabel">JPY</span>）
+                  </label>
+                  <input
+                    type="number"
+                    id="compareAmountInput"
+                    class="text-input"
+                    value="10000"
+                    min="0"
+                    step="100"
+                    placeholder="輸入預計刷卡金額"
+                  />
+                </div>
+                <div class="quick-amounts" aria-label="快速試算金額">
+                  <button type="button" class="btn btn-secondary btn-sm" data-quick-amount="5000">5,000</button>
+                  <button type="button" class="btn btn-secondary btn-sm" data-quick-amount="10000">10,000</button>
+                  <button type="button" class="btn btn-secondary btn-sm" data-quick-amount="30000">30,000</button>
+                  <button type="button" class="btn btn-secondary btn-sm" data-quick-amount="50000">50,000</button>
+                </div>
+              </div>
+
+              <div id="compareBestBanner" class="compare-best-banner hidden"></div>
+
+              <div id="compareEmptyState" class="inline-empty hidden">
+                請先在左側新增至少 1 張信用卡，再輸入預計金額即可立即比較最划算卡片。
+              </div>
+
+              <div id="compareTableWrap" class="table-scroll hidden">
+                <table class="data-table">
+                  <thead>
+                    <tr>
+                      <th>信用卡</th>
+                      <th class="num-col">預估回饋</th>
+                      <th class="num-col">手續費</th>
+                      <th class="num-col">預估淨回饋</th>
+                    </tr>
+                  </thead>
+                  <tbody id="compareTableBody"></tbody>
+                </table>
+              </div>
+            </section>
+          </div>
+
+          <!-- 消費視覺化圖表（Chart.js） -->
+          <section class="card" aria-labelledby="chartsSectionHeading">
+            <div class="card-header">
+              <div>
+                <h2 id="chartsSectionHeading" class="card-title">消費視覺化分析圖表</h2>
+                <p id="chartsSectionDesc" class="card-desc">隨記帳變動與匯率切換即時更新。</p>
+              </div>
+            </div>
+
+            <div id="chartsOfflineNotice" class="inline-empty hidden">
+              目前為離線狀態且尚未載入 Chart.js 圖表套件，連上網路後重新整理即可檢視圖表。
+            </div>
+
+            <div class="charts-grid">
+              <div class="chart-box">
+                <h3 class="chart-box-title">各消費分類佔比圓餅圖</h3>
+                <div class="chart-canvas-wrap">
+                  <canvas id="categoryPieChart" aria-label="各消費分類佔比圓餅圖"></canvas>
+                  <div id="categoryChartEmpty" class="inline-empty hidden">尚無支出資料可繪製分類佔比圖。</div>
+                </div>
+              </div>
+
+              <div class="chart-box">
+                <h3 class="chart-box-title">各成員實付 vs. 應分攤長條圖</h3>
+                <div class="chart-canvas-wrap">
+                  <canvas id="memberBarChart" aria-label="各成員實付與應分攤長條圖"></canvas>
+                  <div id="memberChartEmpty" class="inline-empty hidden">尚無支出或成員資料可繪製比較長條圖。</div>
+                </div>
+              </div>
+            </div>
+          </section>
+        </div>
+      </section>
+
+      <!-- 分頁 5：自動化驗收測試面板 -->
+      <section id="panel-tests" class="tab-panel" role="tabpanel">
+        <div class="workspace-stack">
+          <section class="card" aria-labelledby="testPanelHeading">
+            <div class="card-header card-header-split">
+              <div>
+                <h2 id="testPanelHeading" class="card-title">內建自動化驗收測試面板</h2>
+                <p class="card-desc">
+                  直接驗證核心計算模組（尾數分配規則、小數幣別精度、輸入防呆、PRD「日本東京跨年」5 筆測試資料、最少轉帳演算法與信用卡淨回饋上限）。
+                </p>
+              </div>
+              <div class="test-toolbar">
+                <button type="button" id="runTestsBtn" class="btn btn-primary">
+                  ▶ 執行自動化驗收測試
+                </button>
+                <button type="button" id="importSampleBtn" class="btn btn-secondary">
+                  📥 一鍵匯入日本東京跨年範例資料
+                </button>
+              </div>
+            </div>
+
+            <div id="testSummaryBanner" class="test-summary-banner is-idle">
+              尚未執行測試。點擊「執行自動化驗收測試」即可逐項檢查 PASS / FAIL。
+            </div>
+
+            <div class="table-scroll">
+              <table class="data-table test-table">
+                <thead>
+                  <tr>
+                    <th style="width: 68px;">編號</th>
+                    <th>測試項目</th>
+                    <th>預期結果</th>
+                    <th>實際結果</th>
+                    <th style="width: 90px; text-align: center;">結果</th>
+                  </tr>
+                </thead>
+                <tbody id="testResultsBody">
+                  <tr>
+                    <td colspan="5" class="table-empty-cell">點擊上方按鈕立即執行 11 項自動化驗收測試。</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </section>
+        </div>
+      </section>
+    </main>
+
+    <!-- 頁尾 -->
+    <footer class="app-footer">
+      <div class="container footer-inner">
+        <span>旅遊分帳系統・純前端靜態版本（支援 GitHub Pages）</span>
+        <span>v1.0・跨國分帳・信用卡回饋・即時匯率・雲端同步</span>
+      </div>
+    </footer>
+  </div>
+
+  <!-- 建立／編輯旅程彈窗 -->
+  <div id="tripModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="tripModalTitle">
+    <div class="modal-dialog">
+      <div class="modal-header">
+        <h2 id="tripModalTitle" class="modal-title">建立新旅程</h2>
+        <button type="button" id="closeTripModalBtn" class="icon-btn" aria-label="關閉視窗">✕</button>
+      </div>
+
+      <form id="tripForm" class="form-stack" novalidate>
+        <input type="hidden" id="editingTripId" value="" />
+
+        <div class="form-field">
+          <label for="tripNameInput" class="form-label">
+            旅程名稱 <span class="required-mark">*</span>
+          </label>
+          <input
+            type="text"
+            id="tripNameInput"
+            class="text-input"
+            placeholder="例如：日本東京跨年"
+            maxlength="50"
+            required
+          />
+        </div>
+
+        <div class="form-row-2">
+          <div class="form-field">
+            <label for="tripStartDateInput" class="form-label">
+              出發日期 <span class="required-mark">*</span>
+            </label>
+            <input type="date" id="tripStartDateInput" class="text-input" required />
+          </div>
+
+          <div class="form-field">
+            <label for="tripEndDateInput" class="form-label">
+              結束日期 <span class="required-mark">*</span>
+            </label>
+            <input type="date" id="tripEndDateInput" class="text-input" required />
+          </div>
+        </div>
+
+        <div class="form-field">
+          <label for="tripCurrencySelect" class="form-label">
+            計價幣別 <span class="required-mark">*</span>
+          </label>
+          <select id="tripCurrencySelect" class="select-control">
+            <option value="JPY">JPY — 日圓（円）</option>
+            <option value="TWD">TWD — 新台幣（NT$）</option>
+            <option value="USD">USD — 美元（$）</option>
+            <option value="EUR">EUR — 歐元（€）</option>
+          </select>
+        </div>
+
+        <div id="tripFormError" class="form-error hidden" role="alert"></div>
+
+        <div class="modal-footer">
+          <button type="button" id="cancelTripModalBtn" class="btn btn-secondary">取消</button>
+          <button type="submit" id="tripSubmitBtn" class="btn btn-primary">儲存旅程</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- 輕量提示 Toast -->
+  <div id="toastContainer" class="toast-container" aria-live="polite" aria-atomic="true"></div>
+
+  <!-- Chart.js CDN（第 3 步視覺化圖表） -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
+  <script type="module" src="./js/app.js"></script>
+</body>
+</html>

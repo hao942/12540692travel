@@ -1,0 +1,48 @@
+# 環境變數與私密金鑰（絕對不可提交至公開版本庫）
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+*service-account*.json
+*serviceAccount*.json
+*firebase-adminsdk*.json
+*credentials*.json
+secrets/
+
+# Firebase CLI 本機暫存與除錯紀錄
+.firebase/
+firebase-debug.log
+firebase-debug.log.*
+firestore-debug.log
+firestore-debug.log.*
+ui-debug.log
+
+# 作業系統暫存檔（macOS / Windows / Linux）
+.DS_Store
+.AppleDouble
+.LSOverride
+._*
+Thumbs.db
+ehthumbs.db
+Desktop.ini
+$RECYCLE.BIN/
+
+# 編輯器與 IDE 暫存檔
+.idea/
+*.swp
+*.swo
+*.bak
+*.tmp
+*~
+
+# 套件與建置暫存（本專案為純靜態網站，不需提交）
+node_modules/
+dist/
+build/
+*.log
+npm-debug.log*
+yarn-debug.log*
+pnpm-debug.log*

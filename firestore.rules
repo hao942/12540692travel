@@ -1,0 +1,49 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function userEmail() {
+      return request.auth.token.email != null
+        ? request.auth.token.email.lower()
+        : '';
+    }
+
+    function isOwner(data) {
+      return isSignedIn() && data.ownerUid == request.auth.uid;
+    }
+
+    function isAllowedMember(data) {
+      return isSignedIn()
+        && userEmail() != ''
+        && data.allowedEmails is list
+        && userEmail() in data.allowedEmails;
+    }
+
+    // 旅遊分帳系統專屬集合（方便同一個 Firebase 專案與其他系統共用不衝突）
+    match /travel_trips/{tripId} {
+      // 讀取：檢查 resource.data，僅建立者或名列 allowedEmails（如 willy117@gmail.com）的已登入帳號可讀
+      allow read: if isOwner(resource.data) || isAllowedMember(resource.data);
+
+      // 建立：檢查 request.resource.data，確保 ownerUid / ownerEmail 正確且建立者自己也在 allowedEmails 中
+      allow create: if isSignedIn()
+        && request.resource.data.ownerUid == request.auth.uid
+        && request.resource.data.ownerEmail == userEmail()
+        && request.resource.data.allowedEmails is list
+        && userEmail() in request.resource.data.allowedEmails;
+
+      // 更新：檢查既有文件 resource.data 是否為建立者或授權成員，且不可竄改擁有者資訊或移除建立者權限
+      allow update: if (isOwner(resource.data) || isAllowedMember(resource.data))
+        && request.resource.data.ownerUid == resource.data.ownerUid
+        && request.resource.data.ownerEmail == resource.data.ownerEmail
+        && request.resource.data.allowedEmails is list
+        && resource.data.ownerEmail in request.resource.data.allowedEmails;
+
+      // 刪除：檢查 resource.data，僅旅程建立者可刪除整趟旅程
+      allow delete: if isOwner(resource.data);
+    }
+  }
+}
